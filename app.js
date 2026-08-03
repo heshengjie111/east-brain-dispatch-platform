@@ -294,6 +294,39 @@ const modules = [
     insight: "运营风险调度应作为平台的总控专题，把其他七个页面的预警拉到一个池子里，便于领导层看优先级，也便于运营团队派发和复盘。",
     chart: [22, 20, 19, 18, 17, 17],
   },
+  {
+    id: "diagnosis",
+    icon: "⚑",
+    name: "运行实时诊断中心",
+    summary: "面向曝气、提升、碳源加药和除磷单元，按规则模型自动识别异常、定位原因并生成处置建议。",
+    kpis: [
+      ["4", "诊断单元"],
+      ["15", "规则模型"],
+      ["7", "当前预警"],
+      ["86%", "数据完备率"],
+    ],
+    metrics: [
+      ["诊断单元", "4个", "曝气 / 提升 / 碳源 / 除磷"],
+      ["规则模型", "15条", "来自预警指标规则清单"],
+      ["当前预警", "7条", "高风险 2 条"],
+      ["数据完备率", "86%", "仍需补齐仪表与反馈"],
+      ["闭环处置率", "72%", "按任务工单追踪"],
+      ["平均识别时长", "12min", "模型触发后自动入池"],
+    ],
+    plan: [
+      ["规则建模", "将预警规则清单转化为指标、算法、阈值、持续时长和硬件依赖五类配置。"],
+      ["诊断联动", "每个异常自动关联实时数据、近 24 小时趋势、可能根因和处置建议。"],
+      ["工单闭环", "对高风险异常生成运行/设备/工艺协同工单，跟踪确认、处置、复核和归档。"],
+    ],
+    tasks: [
+      ["曝气单元低通量与膜片堵塞诊断", "工艺运行部", "预警", 58, "高"],
+      ["提升泵组低效率诊断", "设备管理部", "进行中", 64, "中"],
+      ["碳源过量投加识别", "工艺技术部", "预警", 46, "高"],
+      ["除磷效率劣化复核", "区域运营部", "进行中", 72, "中"],
+    ],
+    insight: "运行实时诊断中心应作为智慧集控的工艺规则引擎，把分散的能耗、药耗、水质和设备信号转化为可执行的异常队列。",
+    chart: [42, 49, 55, 61, 68, 72],
+  },
 ];
 
 const starAreaMetrics = [
@@ -670,6 +703,972 @@ const utilityModules = [
   },
 ];
 
+const diagnosisUnits = [
+  {
+    id: "aeration",
+    name: "曝气单元",
+    short: "曝气",
+    tone: "cyan",
+    health: 78,
+    alerts: 3,
+    completeness: 84,
+    focus: "曝气能耗、通气量、扩散阻力、膜片堵塞和风机效率",
+    rootCause: ["曝气器结垢堵塞", "DO 过量控制", "风机偏工况运行", "阀门开度与曝气盘数量不匹配"],
+    devices: ["热式气体流量计", "分区阀门状态反馈", "数显压力变送器", "每台风机独立电表"],
+    rules: [
+      {
+        metric: "生化池曝气系统电单耗",
+        model: "单位膜面积通气量",
+        unit: "m³/(m²·h)",
+        algorithm: "qA=热式气体流量计风量 / 开启分区曝气器数量 / 单盘有效膜面积。",
+        warning: "24 h 内 qA≤43 的有效时长≥12 h，触发低通量曝气预警；qA 超过厂家允许上限，提示超负荷风险。",
+        function: "识别压阀曝气、高曝气等不健康曝气器运行方式。",
+        data: "瞬时风量、分区阀门状态、工作曝气器数量、单盘有效膜面积、风机启停状态。",
+        hardware: "热式气体流量计、分区阀门状态反馈。",
+        status: "高",
+        value: "39.8",
+        baseline: "43",
+        trend: [48, 46, 41, 39, 40, 38],
+      },
+      {
+        metric: "生化池曝气系统电单耗",
+        model: "曝气器扩散阻力",
+        unit: "kPa",
+        algorithm: "ΔpD=数显压力变送器读数 - 9.8 × 膜片浸没水深。",
+        warning: "qA=43-55 稳定工况下，24 h 内 ΔpD≥6.5 kPa 的时长占比>50%，触发酸洗预警。",
+        function: "识别曝气膜片结垢堵塞、老化和曝气器性能快速劣化。",
+        data: "压力变送器读数、膜片浸没水深。",
+        hardware: "数显压力变送器。",
+        status: "中",
+        value: "6.9",
+        baseline: "6.5",
+        trend: [5.7, 6.1, 6.4, 6.8, 6.9, 7.1],
+      },
+      {
+        metric: "生化池曝气系统电单耗",
+        model: "膜片堵塞率",
+        unit: "%",
+        algorithm: "B=(曝气器扩散阻力 - 曝气器初始扩散阻力) / 7kPa。",
+        warning: "B≥50% 持续 12 h 触发清洗计划预警；B≥120% 且清洗后下降不足 2kPa，提示曝气器重置。",
+        function: "量化膜片堵塞程度，区分可清洗结垢与不可逆老化。",
+        data: "扩散阻力、初始扩散阻力、清洗日期、曝气器投运年限。",
+        hardware: "数显压力变送器。",
+        status: "高",
+        value: "63%",
+        baseline: "50%",
+        trend: [32, 38, 47, 55, 61, 63],
+      },
+      {
+        metric: "生化池曝气系统电单耗",
+        model: "实时负荷基线",
+        unit: "kWh/m³",
+        algorithm: "按理论耗氧量、理论需气量、风机单位功率产气量和处理水量计算曝气电单耗负荷基线。",
+        warning: "日负荷基线 CV>20%，且氨氮达标点 DO>2mg/L 累计超 4 h，触发风量调控不及时预警。",
+        function: "发现同等处理任务下的异常高耗，为风机、曝气器、阀门和控制模型提供总触发信号。",
+        data: "进水氨氮、COD、流量、供气量、DO、水温、水深、大气压修正系数。",
+        hardware: "在线水质仪表、风量计、DO 仪、风机电表。",
+        status: "中",
+        value: "0.091",
+        baseline: "0.078",
+        trend: [0.081, 0.086, 0.083, 0.089, 0.091, 0.088],
+      },
+      {
+        metric: "生化池曝气系统电单耗",
+        model: "日氧的利用率 OTE",
+        unit: "%",
+        algorithm: "OTE=Σ4.57×小时进水氨氮×小时进水累计流量×0.001×COD 修正 / 日累计供气量 / 0.28。",
+        warning: "OTE 低于 20% 持续 2 天触发低效曝气预警。",
+        function: "识别低效曝气和过量曝气项目。",
+        data: "进水氨氮、进水 COD、进水瞬时流量、累计供气量。",
+        hardware: "热式气体流量计、进水在线仪表。",
+        status: "中",
+        value: "18.6%",
+        baseline: "20%",
+        trend: [24, 22, 21, 19, 18.6, 19.4],
+      },
+      {
+        metric: "生化池曝气系统电单耗",
+        model: "单台风机实时效率",
+        unit: "kWh/1000Nm³",
+        algorithm: "按星级能耗模型计算单台风机单位产气效率。",
+        warning: "η 低于基线 10% 持续 4 h 触发低效率预警。",
+        function: "识别风机偏工况运行和低效运行。",
+        data: "单台风机电量、热式气体流量计、风机启停状态。",
+        hardware: "每台风机独立电表、热式气体流量计。",
+        status: "低",
+        value: "91%",
+        baseline: "90%",
+        trend: [93, 92, 89, 91, 90, 91],
+      },
+    ],
+  },
+  {
+    id: "lifting",
+    name: "提升单元",
+    short: "提升",
+    tone: "blue",
+    health: 82,
+    alerts: 1,
+    completeness: 78,
+    focus: "进水、二次提升、出水泵组机电水力转换效率",
+    rootCause: ["低效泵组", "过剩扬程", "管路阻力异常", "流量或电表计量异常"],
+    devices: ["每台泵独立电表", "进水流量计", "独立泵流量计", "扬程测点"],
+    rules: [
+      {
+        metric: "提升输送系统效率",
+        model: "进水提升系统实时效率",
+        unit: "%",
+        algorithm: "η=9.81×Q(m³/h)×H(m)/(3600×P(kW))。",
+        warning: "η 低于基线 10% 持续 4 h 触发低效率预警。",
+        function: "识别低效泵组、过剩扬程、管路阻力或计量异常。",
+        data: "系统流量、扬程、电表功率。",
+        hardware: "每台泵独立电表；进水流量计，独立泵流量计可支撑实时效率测算。",
+        status: "中",
+        value: "65%",
+        baseline: "72%",
+        trend: [73, 70, 66, 64, 65, 67],
+      },
+      {
+        metric: "提升输送系统效率",
+        model: "二次提升系统实时效率",
+        unit: "%",
+        algorithm: "η=9.81×Q(m³/h)×H(m)/(3600×P(kW))。",
+        warning: "η 低于基线 10% 持续 4 h 触发低效率预警。",
+        function: "评价二次提升泵房整体效率，识别机电转换效率偏低。",
+        data: "系统流量、扬程、电表功率。",
+        hardware: "每台泵独立电表、泵组流量计、扬程测点。",
+        status: "低",
+        value: "76%",
+        baseline: "74%",
+        trend: [72, 73, 75, 74, 76, 75],
+      },
+      {
+        metric: "提升输送系统效率",
+        model: "出水系统实时效率",
+        unit: "%",
+        algorithm: "η=9.81×Q(m³/h)×H(m)/(3600×P(kW))。",
+        warning: "η 低于基线 10% 持续 4 h 触发低效率预警。",
+        function: "评价出水泵房/排放系统效率，识别低效泵组和过剩扬程。",
+        data: "系统流量、扬程、电表功率。",
+        hardware: "每台泵独立电表、出水流量计、扬程测点。",
+        status: "低",
+        value: "79%",
+        baseline: "75%",
+        trend: [77, 78, 76, 79, 80, 79],
+      },
+    ],
+  },
+  {
+    id: "carbon",
+    name: "碳源加药单元",
+    short: "碳源",
+    tone: "green",
+    health: 74,
+    alerts: 2,
+    completeness: 81,
+    focus: "反硝化活性、回流匹配、硝氮残余与碳源最大利用能力",
+    rootCause: ["反硝化活性下降", "内外回流不匹配", "携氧过高", "碳源投加超过生物利用能力"],
+    devices: ["硝氮仪表", "氨氮仪表", "多点采样系统", "碳源加药流量计"],
+    rules: [
+      {
+        metric: "碳源消耗比△C/△N",
+        model: "缺氧段反硝化速率",
+        unit: "mgNO3-N/gVSS·h",
+        algorithm: "按推流式或完全混合式缺氧区计算硝氮去除速率，并用 MLVSS 与水力停留时间校正。",
+        warning: "缺氧段反硝化速率持续低于 1 连续 3 天，提示生物活性或混合异常。",
+        function: "识别反硝化活性下降、污泥状态异常或缺氧池混合不足。",
+        data: "内回流频率、外回流频率、缺氧段硝氮、好氧末硝氮、MLVSS。",
+        hardware: "硝氮仪表、多点采样系统。",
+        status: "中",
+        value: "0.86",
+        baseline: "1.00",
+        trend: [1.12, 1.05, 0.98, 0.91, 0.86, 0.89],
+      },
+      {
+        metric: "碳源消耗比△C/△N",
+        model: "缺氧出水氨氮与出水TN比率",
+        unit: "%",
+        algorithm: "RNH4=日均缺氧出水氨氮 / 出水 TN 标准。",
+        warning: "每日 RNH4≤50% 持续 5 h，提示回流过大。",
+        function: "识别回流过大导致碳源低效运行。",
+        data: "缺氧出水氨氮、出水 TN 标准。",
+        hardware: "氨氮仪表、多点采样系统。",
+        status: "低",
+        value: "56%",
+        baseline: "50%",
+        trend: [62, 59, 53, 49, 56, 58],
+      },
+      {
+        metric: "碳源消耗比△C/△N",
+        model: "缺氧出水硝氮",
+        unit: "mg/L",
+        algorithm: "直接监测缺氧出水硝氮，联动碳源投加累计时长。",
+        warning: "缺氧出水硝氮小于 1mg/L 但投加碳源累计超过 4 h，触发碳源过量投加预警。",
+        function: "识别内回流量不合理、携氧过高和回流泵/流量计异常。",
+        data: "缺氧出水硝氮、碳源投加时长、内回流量。",
+        hardware: "硝氮仪表、多点采样系统。",
+        status: "高",
+        value: "0.72",
+        baseline: "1.00",
+        trend: [1.4, 1.2, 0.9, 0.7, 0.72, 0.8],
+      },
+      {
+        metric: "碳源消耗比△C/△N",
+        model: "碳源最大利用能力",
+        unit: "g/h",
+        algorithm: "最大利用能力=缺氧池池容×MLSS/1000×反硝化速率×碳源消耗比。",
+        warning: "小时碳源投加量≥1.2×碳源最大利用能力超过 5 h，提示碳源过量投加。",
+        function: "识别碳源是否超过系统生物利用能力。",
+        data: "碳源加药流量、碳源当量、反硝化速率、缺氧池池容、MLSS。",
+        hardware: "碳源加药流量计、MLSS 数据接入。",
+        status: "高",
+        value: "1.28倍",
+        baseline: "1.2倍",
+        trend: [0.96, 1.05, 1.17, 1.24, 1.28, 1.18],
+      },
+    ],
+  },
+  {
+    id: "phosphorus",
+    name: "除磷单元",
+    short: "除磷",
+    tone: "amber",
+    health: 80,
+    alerts: 1,
+    completeness: 76,
+    focus: "生物除磷率、磷平衡偏差、排泥除磷能力和释磷劣化风险",
+    rootCause: ["生物除磷性能下降", "排泥不足或 SRT 过长", "雨季高负荷释磷", "污泥含磷率采集不完整"],
+    devices: ["进水在线 TP", "生化出水 TP", "正磷酸盐仪表", "剩余污泥排放计量"],
+    rules: [
+      {
+        metric: "生化出水TP",
+        model: "生化除磷率",
+        unit: "%",
+        algorithm: "除磷率=(日均进水 TP - 生化出水 TP) / 日均进水 TP ×100%。",
+        warning: "除磷率低于 60% 触发低效除磷预警；2 天内持续下降累计 15% 触发除磷劣化预警。",
+        function: "识别生物除磷性能下降，并作为释磷、吸磷、排泥和二沉池模型的上层触发。",
+        data: "进水在线 TP、生化出水 TP、处理水量。",
+        hardware: "正磷酸盐仪表、在线 TP 仪表。",
+        status: "中",
+        value: "57%",
+        baseline: "60%",
+        trend: [68, 65, 61, 58, 57, 59],
+      },
+      {
+        metric: "生化出水TP",
+        model: "排泥除磷质量平衡",
+        unit: "kgP/d；%",
+        algorithm: "磷平衡偏差=(进水流量×进出水 TP 差 - 污泥排磷量) / 污泥排磷量。",
+        warning: "过往 14 天，磷平衡偏差≥50% 累计超 7 天，提示排泥不足。",
+        function: "识别排泥不足和 SRT 过长项目。",
+        data: "剩余污泥排放量、污泥含水率、污泥含磷率、进出水 TP。",
+        hardware: "正磷酸盐仪表、污泥排放计量与化验数据接入。",
+        status: "低",
+        value: "42%",
+        baseline: "50%",
+        trend: [35, 39, 43, 48, 42, 44],
+      },
+    ],
+  },
+];
+
+function diagnosisStatusClass(status) {
+  if (status === "高") return "danger";
+  if (status === "中") return "warn";
+  return "good";
+}
+
+function diagnosisTrendBars(values) {
+  const max = Math.max(...values.map(Number));
+  const min = Math.min(...values.map(Number));
+  const span = Math.max(max - min, 0.01);
+  return values.map((value, index) => {
+    const height = 30 + ((Number(value) - min) / span) * 58;
+    return `<i style="height:${height}%" title="${index + 1}月：${value}"></i>`;
+  }).join("");
+}
+
+function diagnosisDetailTrendBars(values) {
+  const max = Math.max(...values.map(Number));
+  const min = Math.min(...values.map(Number));
+  const span = Math.max(max - min, 0.01);
+  return values.map((value) => {
+    const height = 30 + ((Number(value) - min) / span) * 62;
+    return `<i style="height:${height}%" data-value="${value}"><span>${value}</span></i>`;
+  }).join("");
+}
+
+function renderDiagnosisModule(item, unitId = "aeration", ruleIndex = 0) {
+  const activeUnit = diagnosisUnits.find((unit) => unit.id === unitId) || diagnosisUnits[0];
+  const safeRuleIndex = Math.min(Math.max(Number(ruleIndex) || 0, 0), activeUnit.rules.length - 1);
+  const activeRule = activeUnit.rules[safeRuleIndex];
+  const totalRules = diagnosisUnits.reduce((sum, unit) => sum + unit.rules.length, 0);
+  const totalAlerts = diagnosisUnits.reduce((sum, unit) => sum + unit.alerts, 0);
+  const highAlerts = diagnosisUnits.flatMap((unit) => unit.rules).filter((rule) => rule.status === "高").length;
+  const averageHealth = Math.round(diagnosisUnits.reduce((sum, unit) => sum + unit.health, 0) / diagnosisUnits.length);
+  $("#moduleDetail").innerHTML = `
+    <div class="detail-toolbar diagnosis-toolbar">
+      <button class="ghost-btn" data-view-jump="cockpit">← 返回驾驶舱</button>
+      <div>
+        <p class="eyebrow">工艺规则引擎 / 运行实时诊断</p>
+        <h2>${item.name}</h2>
+      </div>
+      <button class="primary-btn" type="button">生成异常诊断报告</button>
+    </div>
+
+    <section class="diagnosis-hero">
+      <div>
+        <span class="diagnosis-kicker">REAL-TIME PROCESS DIAGNOSIS</span>
+        <h3>四大核心工艺单元异常识别</h3>
+        <p>以预警指标规则清单为规则源，融合实时数据、持续时长、阈值边界和硬件依赖，形成异常识别、根因定位、处置建议、工单闭环的一体化页面。</p>
+      </div>
+      <div class="diagnosis-radar" aria-hidden="true">
+        <span></span><i></i><b>AI</b>
+      </div>
+    </section>
+
+    <section class="diagnosis-kpi-grid">
+      <article><span>诊断单元</span><strong>${diagnosisUnits.length}</strong><small>曝气 / 提升 / 碳源 / 除磷</small></article>
+      <article><span>规则模型</span><strong>${totalRules}</strong><small>来自附件预警清单</small></article>
+      <article><span>当前预警</span><strong>${totalAlerts}</strong><small>高风险 ${highAlerts} 条</small></article>
+      <article><span>运行健康度</span><strong>${averageHealth}</strong><small>按单元风险折算</small></article>
+    </section>
+
+    <section class="diagnosis-unit-tabs">
+      ${diagnosisUnits.map((unit) => `
+        <button class="${unit.id === activeUnit.id ? "active" : ""}" data-diagnosis-unit="${unit.id}" type="button">
+          <span>${unit.short}</span>
+          <strong>${unit.health}</strong>
+          <small>${unit.alerts} 条预警 · ${unit.completeness}% 完备</small>
+        </button>
+      `).join("")}
+    </section>
+
+    <section class="diagnosis-layout">
+      <div class="diagnosis-main">
+        <section class="diagnosis-unit-panel ${activeUnit.tone}">
+          <div class="panel-head">
+            <div>
+              <span class="diagnosis-section-label">${activeUnit.name}</span>
+              <h3>${activeUnit.focus}</h3>
+            </div>
+            <b>${activeUnit.rules.length} 个规则模型</b>
+          </div>
+          <div class="diagnosis-rule-grid">
+            ${activeUnit.rules.map((rule, index) => `
+              <button class="diagnosis-rule-card ${index === safeRuleIndex ? "active" : ""}" data-diagnosis-rule="${index}" data-diagnosis-unit="${activeUnit.id}" type="button">
+                <span>${rule.metric}</span>
+                <strong>${rule.model}</strong>
+                <div>
+                  <em class="${diagnosisStatusClass(rule.status)}">${rule.status}风险</em>
+                  <small>${rule.value} ${rule.unit}</small>
+                </div>
+                <div class="diagnosis-mini-bars">${diagnosisTrendBars(rule.trend)}</div>
+              </button>
+            `).join("")}
+          </div>
+        </section>
+
+        <section class="diagnosis-table-panel">
+          <div class="panel-head">
+            <div>
+              <span class="diagnosis-section-label">异常队列</span>
+              <h3>按规则触发的待处理指标</h3>
+            </div>
+            <b>${activeUnit.alerts} 条待复核</b>
+          </div>
+          <div class="diagnosis-queue">
+            ${activeUnit.rules.filter((rule) => rule.status !== "低").map((rule, index) => `
+              <article>
+                <div><b>${String(index + 1).padStart(2, "0")}</b><strong>${rule.model}</strong><span>${rule.metric}</span></div>
+                <em class="${diagnosisStatusClass(rule.status)}">${rule.status}</em>
+                <p>${rule.warning}</p>
+              </article>
+            `).join("")}
+          </div>
+        </section>
+      </div>
+
+      <aside class="diagnosis-side">
+        <section class="diagnosis-detail-card">
+          <div class="panel-head">
+            <div>
+              <span class="diagnosis-section-label">当前规则</span>
+              <h3>${activeRule.model}</h3>
+            </div>
+            <em class="${diagnosisStatusClass(activeRule.status)}">${activeRule.status}风险</em>
+          </div>
+          <div class="diagnosis-rule-meta">
+            <div><span>当前值</span><strong>${activeRule.value}</strong></div>
+            <div><span>阈值 / 基线</span><strong>${activeRule.baseline}</strong></div>
+            <div><span>单位</span><strong>${activeRule.unit}</strong></div>
+          </div>
+          <div class="diagnosis-trend-chart">
+            ${diagnosisDetailTrendBars(activeRule.trend)}
+          </div>
+          <dl class="diagnosis-rule-copy">
+            <dt>模型算法</dt><dd>${activeRule.algorithm}</dd>
+            <dt>预警规则</dt><dd>${activeRule.warning}</dd>
+            <dt>功能定位</dt><dd>${activeRule.function}</dd>
+          </dl>
+        </section>
+
+        <section class="diagnosis-support-card">
+          <h3>数据与硬件依赖</h3>
+          <div><span>涉及数据</span><p>${activeRule.data}</p></div>
+          <div><span>硬件消缺</span><p>${activeRule.hardware}</p></div>
+        </section>
+
+        <section class="diagnosis-action-card">
+          <h3>根因方向与处置动作</h3>
+          ${activeUnit.rootCause.map((cause) => `<p><i></i>${cause}</p>`).join("")}
+          <button class="module-enter" type="button">生成协同工单 <span>→</span></button>
+        </section>
+      </aside>
+    </section>
+  `;
+}
+
+const diagnosisViewState = {
+  district: "集团",
+  region: "",
+  project: "",
+  unit: "aeration",
+  dayDate: "2026-05-31",
+  monthDate: "2026-05",
+  startDate: "2026-05-01",
+  endDate: "2026-05-31",
+  aggregateSort: "region",
+  aggregatePeriod: "day",
+  aggregateDayDate: "2026-05-31",
+  aggregateMonthDate: "2026-05",
+  aggregateStartDate: "2026-05-01",
+  aggregateEndDate: "2026-05-31",
+};
+
+const diagnosisDistrictOptions = ["集团", "东部大区", "南部大区", "西部大区", "北部大区"];
+
+const diagnosisUnitOptions = [
+  { id: "aeration", title: "曝气单元运行实时诊断", metric: "单位膜面积通气量", status: "已接入" },
+  { id: "lifting", title: "提升单元实时诊断", metric: "提升泵效 / 液位联动", status: "规则待接入" },
+  { id: "carbon", title: "碳源加药实时诊断", metric: "碳源投加偏差 / TN 去除", status: "规则待接入" },
+  { id: "phosphorus", title: "生化除磷实时诊断", metric: "除磷药耗 / TP 稳定性", status: "规则待接入" },
+];
+
+const diagnosisDimensionDefs = [
+  { id: "normal", label: "正常项目", short: "正常", tone: "good" },
+  { id: "low", label: "疑似低通量压阀曝气项目", short: "低通量压阀", tone: "warn" },
+  { id: "high", label: "疑似超通量曝气项目", short: "超通量", tone: "danger" },
+  { id: "missing", label: "信号与数据缺失项目", short: "数据缺失", tone: "missing" },
+];
+
+function diagnosisEastRegions() {
+  return regionRankingRows.map((row) => row.region);
+}
+
+function diagnosisProjectsForRegion(regionName) {
+  const rows = typeof projectIndicatorRowsFor === "function" ? projectIndicatorRowsFor(regionName) : [];
+  const companies = [...new Set(rows.map((row) => row[1]).filter(Boolean))];
+  if (companies.length) return companies;
+  const shortName = String(regionName || "区域").replace(/区域公司|业务区|环境/g, "");
+  return [`${shortName}一厂`, `${shortName}二厂`, `${shortName}再生水厂`, `${shortName}污水处理厂`];
+}
+
+function diagnosisDateDays(startDate, endDate) {
+  const start = new Date(`${startDate || "2026-05-01"}T00:00:00`);
+  const end = new Date(`${endDate || "2026-05-31"}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 31;
+  return Math.max(1, Math.round((end - start) / 86400000) + 1);
+}
+
+function diagnosisMonthDays(monthValue) {
+  const [year, month] = String(monthValue || "2026-05").split("-").map(Number);
+  if (!year || !month) return 31;
+  return new Date(year, month, 0).getDate();
+}
+
+function diagnosisDateSeed(mode) {
+  if (mode === "day") {
+    const date = new Date(`${diagnosisViewState.dayDate || "2026-05-31"}T00:00:00`);
+    return Number.isNaN(date.getTime()) ? 31 : (date.getMonth() + 1) * 37 + date.getDate();
+  }
+  if (mode === "month") {
+    const [year, month] = String(diagnosisViewState.monthDate || "2026-05").split("-").map(Number);
+    return (year || 2026) % 100 * 17 + (month || 5) * 41;
+  }
+  const start = new Date(`${diagnosisViewState.startDate || "2026-05-01"}T00:00:00`);
+  const end = new Date(`${diagnosisViewState.endDate || "2026-05-31"}T00:00:00`);
+  const startSeed = Number.isNaN(start.getTime()) ? 1 : (start.getMonth() + 1) * 29 + start.getDate();
+  const endSeed = Number.isNaN(end.getTime()) ? 31 : (end.getMonth() + 1) * 31 + end.getDate();
+  return startSeed + endSeed;
+}
+
+function diagnosisPercent(count, total) {
+  return total ? `${((count / total) * 100).toFixed(1)}%` : "0%";
+}
+
+function diagnosisAggregateRow(name, index, baseTotal = 18) {
+  const total = baseTotal + ((index * 7) % 11);
+  const normal = Math.max(1, Math.round(total * (0.52 + (index % 4) * 0.055)));
+  const low = Math.max(1, Math.round(total * (0.13 + ((index + 1) % 3) * 0.025)));
+  const high = Math.max(1, Math.round(total * (0.08 + (index % 2) * 0.03)));
+  const missing = Math.max(0, total - normal - low - high);
+  return { name, total, normal, low, high, missing };
+}
+
+function diagnosisAggregatePeriodFactor() {
+  if (diagnosisViewState.aggregatePeriod === "month") {
+    const [year, month] = String(diagnosisViewState.aggregateMonthDate || "2026-05").split("-").map(Number);
+    const seed = ((year || 2026) % 100) * 13 + (month || 5) * 7;
+    return 1.12 + ((seed % 13) - 6) / 100;
+  }
+  if (diagnosisViewState.aggregatePeriod === "custom") {
+    const days = diagnosisDateDays(diagnosisViewState.aggregateStartDate, diagnosisViewState.aggregateEndDate);
+    return Math.min(1.35, Math.max(0.72, 0.72 + days / 80));
+  }
+  const date = new Date(`${diagnosisViewState.aggregateDayDate || "2026-05-31"}T00:00:00`);
+  const daySeed = Number.isNaN(date.getTime()) ? 31 : (date.getMonth() + 1) * 17 + date.getDate();
+  return 0.78 + ((daySeed % 15) - 7) / 100;
+}
+
+function diagnosisApplyAggregatePeriod(rows) {
+  const factor = diagnosisAggregatePeriodFactor();
+  return rows.map((row, index) => {
+    const total = row.total;
+    const normal = Math.min(total, Math.max(1, Math.round(row.normal * factor + (index % 2))));
+    const low = Math.max(0, Math.round(row.low * (2 - factor) + (diagnosisViewState.aggregatePeriod === "day" ? index % 2 : 0)));
+    const high = Math.max(0, Math.round(row.high * (1.85 - factor * 0.55)));
+    const missing = Math.max(0, total - normal - low - high);
+    return { ...row, normal, low, high, missing };
+  });
+}
+
+function diagnosisGroupRows() {
+  return diagnosisApplyAggregatePeriod(["东部大区", "南部大区", "西部大区", "北部大区"].map((name, index) => diagnosisAggregateRow(name, index, 34 + index * 4)));
+}
+
+function diagnosisRegionRows() {
+  return diagnosisApplyAggregatePeriod(diagnosisEastRegions().map((name, index) => {
+    const source = regionRankingRows[index] || {};
+    const baseTotal = Math.max(6, Math.round((Number(source.targetNoPay) || 8) / 2) + 6);
+    return diagnosisAggregateRow(name, index, baseTotal);
+  }));
+}
+
+function diagnosisScopeOptions(options, selected) {
+  return options.map((option) => `<option value="${safeText(option)}" ${option === selected ? "selected" : ""}>${safeText(option)}</option>`).join("");
+}
+
+function diagnosisProjectRows(regionName, mode = "range") {
+  const allProjects = diagnosisProjectsForRegion(regionName);
+  const projects = diagnosisViewState.project ? allProjects.filter((project) => project === diagnosisViewState.project) : allProjects;
+  const days = mode === "day" ? 1 : mode === "month" ? diagnosisMonthDays(diagnosisViewState.monthDate) : diagnosisDateDays(diagnosisViewState.startDate, diagnosisViewState.endDate);
+  const seed = diagnosisDateSeed(mode);
+  const totalHours = days * 24;
+  return projects.map((project, index) => {
+    const missing = (index + seed) % 8 === 5;
+    if (missing) {
+      return { project, missing: true };
+    }
+    const instant = Number((0.78 + ((index * 17 + seed) % 42) / 100 + days * 0.002).toFixed(2));
+    const normalRate = Math.min(0.9, 0.52 + ((index * 11 + days + seed) % 30) / 100);
+    const lowRate = Math.max(0.03, 0.12 + ((index * 7 + days + seed) % 14) / 100);
+    const highRate = Math.max(0.02, 0.06 + ((index * 5 + days + seed) % 12) / 100);
+    const normalHours = totalHours * normalRate;
+    const lowHours = totalHours * lowRate;
+    const highHours = totalHours * highRate;
+    return {
+      project,
+      instant,
+      normalHours,
+      lowHours,
+      highHours,
+      normalRate,
+      lowRate,
+      highRate,
+    };
+  });
+}
+
+function diagnosisHoursText(hours, rate) {
+  return `${Number(hours).toFixed(1)}h / ${(Number(rate) * 100).toFixed(1)}%`;
+}
+
+function diagnosisDimensionValue(row, dimension) {
+  const count = Number(row[dimension]) || 0;
+  return `${count} 个 · ${diagnosisPercent(count, row.total)}`;
+}
+
+function diagnosisProjectConclusionCounts(rows) {
+  return rows.reduce((counts, row) => {
+    const status = diagnosisProjectStatus(row);
+    counts[status] += 1;
+    return counts;
+  }, { normal: 0, low: 0, high: 0, missing: 0 });
+}
+
+function diagnosisProjectStatus(row) {
+  if (row.missing) return "missing";
+  const normalRate = Number(row.normalRate) || 0;
+  const lowRate = Number(row.lowRate) || 0;
+  const highRate = Number(row.highRate) || 0;
+  if (normalRate >= 0.55) return "normal";
+  return lowRate >= highRate ? "low" : "high";
+}
+
+function diagnosisProjectConclusionMarkup(rows, title = "") {
+  const counts = diagnosisProjectConclusionCounts(rows);
+  return `
+    <div class="diagnosis-section-conclusion">
+      <b>${safeText(title || "项目")}结论</b>
+      <em class="good">单位膜面积通气量正常项目 ${counts.normal} 个</em>
+      <em class="warn">疑似低通量压阀曝气项目 ${counts.low} 个</em>
+      <em class="danger">疑似超通量曝气项目 ${counts.high} 个</em>
+      <em class="missing">信号与数据缺失项目 ${counts.missing} 个</em>
+    </div>
+  `;
+}
+
+function diagnosisProjectPeriodControlMarkup(mode) {
+  if (mode === "day") {
+    return `
+      <label class="diagnosis-section-date-control">
+        <b>统计日</b>
+        <div class="diagnosis-date-field compact">
+          <input id="diagnosisDayDate" type="date" value="${safeText(diagnosisViewState.dayDate)}" data-diagnosis-date-input>
+          <button class="diagnosis-date-picker-btn" data-open-diagnosis-date="diagnosisDayDate" type="button">日历</button>
+        </div>
+      </label>
+    `;
+  }
+  if (mode === "month") {
+    return `
+      <label class="diagnosis-section-date-control">
+        <b>统计月</b>
+        <div class="diagnosis-date-field compact">
+          <input id="diagnosisMonthDate" type="month" value="${safeText(diagnosisViewState.monthDate)}" data-diagnosis-date-input>
+          <button class="diagnosis-date-picker-btn" data-open-diagnosis-date="diagnosisMonthDate" type="button">月历</button>
+        </div>
+      </label>
+    `;
+  }
+  return `<div class="diagnosis-section-date-text">${safeText(diagnosisViewState.startDate)} 至 ${safeText(diagnosisViewState.endDate)}</div>`;
+}
+
+function diagnosisAggregatePeriodControlMarkup() {
+  if (diagnosisViewState.aggregatePeriod === "day") {
+    return `
+      <div class="diagnosis-period-date-range active single">
+        <label><span>统计日</span><div class="diagnosis-date-field compact"><input id="diagnosisAggregateDayDate" type="date" value="${safeText(diagnosisViewState.aggregateDayDate)}" data-diagnosis-date-input><button class="diagnosis-date-picker-btn" data-open-diagnosis-date="diagnosisAggregateDayDate" type="button">日历</button></div></label>
+      </div>
+    `;
+  }
+  if (diagnosisViewState.aggregatePeriod === "month") {
+    return `
+      <div class="diagnosis-period-date-range active single">
+        <label><span>统计月</span><div class="diagnosis-date-field compact"><input id="diagnosisAggregateMonthDate" type="month" value="${safeText(diagnosisViewState.aggregateMonthDate)}" data-diagnosis-date-input><button class="diagnosis-date-picker-btn" data-open-diagnosis-date="diagnosisAggregateMonthDate" type="button">月历</button></div></label>
+      </div>
+    `;
+  }
+  return `
+    <div class="diagnosis-period-date-range active">
+      <label><span>起始日期</span><div class="diagnosis-date-field compact"><input id="diagnosisAggregateStartDate" type="date" value="${safeText(diagnosisViewState.aggregateStartDate)}" data-diagnosis-date-input><button class="diagnosis-date-picker-btn" data-open-diagnosis-date="diagnosisAggregateStartDate" type="button">日历</button></div></label>
+      <label><span>结束日期</span><div class="diagnosis-date-field compact"><input id="diagnosisAggregateEndDate" type="date" value="${safeText(diagnosisViewState.aggregateEndDate)}" data-diagnosis-date-input><button class="diagnosis-date-picker-btn" data-open-diagnosis-date="diagnosisAggregateEndDate" type="button">日历</button></div></label>
+    </div>
+  `;
+}
+
+function diagnosisAggregateMarkup(rows, levelTitle, subtitle) {
+  const aggregateChartDimensions = ["normal", "low", "high", "missing"].map((id) => (
+    diagnosisDimensionDefs.find((dimension) => dimension.id === id) || {
+      id: "missing",
+      label: "信号与数据缺失项目",
+      short: "数据缺失",
+      tone: "missing",
+    }
+  ));
+  const sortedByRegion = [...rows];
+  const chartRowsFor = (dimensionId) => {
+    const list = [...sortedByRegion];
+    if (diagnosisViewState.aggregateSort === "quantity") {
+      list.sort((a, b) => (Number(b[dimensionId]) || 0) - (Number(a[dimensionId]) || 0));
+    }
+    return list;
+  };
+  const barChartMarkup = (dimension) => {
+    const chartRows = chartRowsFor(dimension.id);
+    const maxValue = Math.max(...chartRows.map((row) => Number(row[dimension.id]) || 0), 1);
+    return `
+      <article class="diagnosis-bar-chart-card ${dimension.tone}">
+        <header>
+          <div>
+            <span>单位膜面积通气量</span>
+            <h4>${safeText(dimension.label)}数量及占比</h4>
+          </div>
+          <button class="diagnosis-chart-trend-btn" data-diagnosis-trend="${dimension.id}" data-diagnosis-trend-subject="${safeText(levelTitle)}" type="button">查看趋势</button>
+        </header>
+        <div class="diagnosis-bar-chart">
+          ${chartRows.map((row) => {
+            const count = Number(row[dimension.id]) || 0;
+            const percent = diagnosisPercent(count, row.total);
+            const height = Math.max(8, (count / maxValue) * 100);
+            const canDrill = levelTitle.includes("区域") || levelTitle.includes("各区域");
+            return `
+              <button class="diagnosis-bar-item" ${canDrill ? `data-diagnosis-region="${safeText(row.name)}"` : ""} type="button" title="${safeText(row.name)}：${count}个，${percent}">
+                <span class="diagnosis-bar-value">${count}个</span>
+                <i style="height:${height.toFixed(1)}%"></i>
+                <em>${safeText(row.name)}</em>
+                <b>${percent}</b>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      </article>
+    `;
+  };
+  return `
+    <section class="diagnosis-chart-board">
+      <div class="panel-head">
+        <div>
+          <span class="diagnosis-section-label">单位膜面积通气量</span>
+          <h3>${safeText(levelTitle)}</h3>
+          <p>${safeText(subtitle)}</p>
+        </div>
+        <div class="diagnosis-sort-switch">
+          <button class="${diagnosisViewState.aggregateSort === "quantity" ? "active" : ""}" data-diagnosis-aggregate-sort="quantity" type="button">按数量排名</button>
+          <button class="${diagnosisViewState.aggregateSort === "region" ? "active" : ""}" data-diagnosis-aggregate-sort="region" type="button">按区域排名</button>
+        </div>
+      </div>
+      <div class="diagnosis-period-filter">
+        <div class="diagnosis-period-tabs">
+          <button class="${diagnosisViewState.aggregatePeriod === "day" ? "active" : ""}" data-diagnosis-period="day" type="button">日度</button>
+          <button class="${diagnosisViewState.aggregatePeriod === "month" ? "active" : ""}" data-diagnosis-period="month" type="button">月度</button>
+          <button class="${diagnosisViewState.aggregatePeriod === "custom" ? "active" : ""}" data-diagnosis-period="custom" type="button">自定义区间</button>
+        </div>
+        ${diagnosisAggregatePeriodControlMarkup()}
+      </div>
+      <div class="diagnosis-bar-chart-grid">
+        ${aggregateChartDimensions.map((dimension) => barChartMarkup(dimension)).join("")}
+      </div>
+      <div class="table-wrap diagnosis-aggregate-table-wrap">
+        <table class="diagnosis-aggregate-table">
+          <thead>
+            <tr><th>统计对象</th><th>项目总数</th>${diagnosisDimensionDefs.map((dimension) => `<th>${safeText(dimension.label)}</th>`).join("")}</tr>
+          </thead>
+          <tbody>
+            ${rows.map((row) => `
+              <tr ${levelTitle.includes("区域") ? `data-diagnosis-region="${safeText(row.name)}"` : ""}>
+                <td>${safeText(row.name)}</td>
+                <td>${row.total}</td>
+                ${diagnosisDimensionDefs.map((dimension) => `<td><button class="diagnosis-table-link ${dimension.tone}" data-diagnosis-trend="${dimension.id}" data-diagnosis-trend-subject="${safeText(row.name)}" type="button">${diagnosisDimensionValue(row, dimension.id)}</button></td>`).join("")}
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
+function diagnosisProjectTableMarkup(regionName, title, mode) {
+  const rows = diagnosisProjectRows(regionName, mode);
+  return `
+    <section class="diagnosis-project-section">
+      <div class="panel-head compact">
+        <div>
+          <span class="diagnosis-section-label">${safeText(title)}</span>
+          <div class="diagnosis-project-title-row">
+            <h3>${safeText(regionName)} · ${safeText(title)}</h3>
+            ${diagnosisProjectConclusionMarkup(rows, title)}
+          </div>
+        </div>
+        ${diagnosisProjectPeriodControlMarkup(mode)}
+      </div>
+      <div class="table-wrap diagnosis-project-table-wrap">
+        <table class="diagnosis-project-table">
+          <thead>
+            <tr>
+              <th>项目公司</th>
+              <th>单位膜面积通气量瞬时值</th>
+              <th>正常运行时长及占比</th>
+              <th>疑似低通量压阀曝气运行时长及占比</th>
+              <th>疑似超通量曝气运行时长及占比</th>
+              <th>信号与数据缺失</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((row) => row.missing ? `
+              <tr>
+                <td>${safeText(row.project)}</td>
+                <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
+              </tr>
+            ` : `
+              <tr>
+                <td>${safeText(row.project)}</td>
+                <td><button class="diagnosis-table-link good" data-diagnosis-trend="instant" data-diagnosis-trend-subject="${safeText(row.project)}" type="button">${row.instant} Nm³/(m²·h)</button></td>
+                <td><button class="diagnosis-table-link good" data-diagnosis-trend="normal-hours" data-diagnosis-trend-subject="${safeText(row.project)}" type="button">${diagnosisHoursText(row.normalHours, row.normalRate)}</button></td>
+                <td><button class="diagnosis-table-link warn" data-diagnosis-trend="low-hours" data-diagnosis-trend-subject="${safeText(row.project)}" type="button">${diagnosisHoursText(row.lowHours, row.lowRate)}</button></td>
+                <td><button class="diagnosis-table-link danger" data-diagnosis-trend="high-hours" data-diagnosis-trend-subject="${safeText(row.project)}" type="button">${diagnosisHoursText(row.highHours, row.highRate)}</button></td>
+                <td><button class="diagnosis-table-link missing" data-diagnosis-trend="missing" data-diagnosis-trend-subject="${safeText(row.project)}" type="button">0h / 0%</button></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+}
+
+function diagnosisProjectDrillMarkup(regionName) {
+  const dayRows = diagnosisProjectRows(regionName, "day").filter((row) => !row.missing);
+  const monthRows = diagnosisProjectRows(regionName, "month").filter((row) => !row.missing);
+  const rangeRows = diagnosisProjectRows(regionName, "range").filter((row) => !row.missing);
+  const avg = (rows, key) => rows.length ? rows.reduce((sum, row) => sum + Number(row[key] || 0), 0) / rows.length : 0;
+  return `
+    <section class="diagnosis-drill-board">
+      <div class="panel-head">
+        <div>
+          <span class="diagnosis-section-label">区域公司下钻</span>
+          <h3>${safeText(regionName)} · 项目公司单位膜面积通气量诊断</h3>
+          <p>统计口径包含本日、本月和所选时间范围；调整起止日期后，所选时间范围累计数据会重新计算。</p>
+        </div>
+        <button class="ghost-btn" data-diagnosis-back-region type="button">返回区域统计</button>
+      </div>
+      <div class="diagnosis-time-filter">
+        <label class="diagnosis-date-control"><span>起始统计时间</span><div class="diagnosis-date-field"><input id="diagnosisStartDate" type="date" value="${safeText(diagnosisViewState.startDate)}" data-diagnosis-date-input><button class="diagnosis-date-picker-btn" data-open-diagnosis-date="diagnosisStartDate" type="button">日历</button></div></label>
+        <label class="diagnosis-date-control"><span>结束统计时间</span><div class="diagnosis-date-field"><input id="diagnosisEndDate" type="date" value="${safeText(diagnosisViewState.endDate)}" data-diagnosis-date-input><button class="diagnosis-date-picker-btn" data-open-diagnosis-date="diagnosisEndDate" type="button">日历</button></div></label>
+        <article><span>本日平均正常占比</span><strong>${(avg(dayRows, "normalRate") * 100).toFixed(1)}%</strong></article>
+        <article><span>本月平均正常占比</span><strong>${(avg(monthRows, "normalRate") * 100).toFixed(1)}%</strong></article>
+        <article><span>区间平均正常占比</span><strong>${(avg(rangeRows, "normalRate") * 100).toFixed(1)}%</strong></article>
+      </div>
+      ${diagnosisProjectTableMarkup(regionName, "日度表现", "day")}
+      ${diagnosisProjectTableMarkup(regionName, "月度表现", "month")}
+      ${diagnosisProjectTableMarkup(regionName, "自定义区间表现", "range")}
+    </section>
+  `;
+}
+
+function diagnosisTrendPoints(subject, dimension) {
+  const seed = [...String(subject), ...String(dimension)].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return Array.from({ length: 12 }, (_, index) => {
+    const wave = Math.sin((seed % 9) + index * 0.9) * (4 + (seed % 5));
+    const slope = dimension.includes("low") || dimension.includes("high") || dimension === "missing" ? -index * 1.2 : index * 0.8;
+    return Math.max(2, Number((48 + (seed % 18) + wave + slope).toFixed(1)));
+  });
+}
+
+function diagnosisTrendSvg(values) {
+  const width = 1180;
+  const height = 460;
+  const padding = 64;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const span = Math.max(max - min, 1);
+  const points = values.map((value, index) => {
+    const x = padding + (index * (width - padding * 2)) / (values.length - 1);
+    const y = height - padding - ((value - min) / span) * (height - padding * 2);
+    return { x, y, value };
+  });
+  const pointString = points.map((point) => `${point.x},${point.y}`).join(" ");
+  return `
+    <svg class="diagnosis-trend-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="趋势曲线">
+      <defs>
+        <linearGradient id="diagnosisTrendFill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stop-color="#40f5ff" stop-opacity="0.45"></stop>
+          <stop offset="100%" stop-color="#40f5ff" stop-opacity="0.03"></stop>
+        </linearGradient>
+      </defs>
+      <polyline class="diagnosis-trend-grid" points="${padding},${padding} ${padding},${height - padding} ${width - padding},${height - padding}"></polyline>
+      <polygon class="diagnosis-trend-fill" points="${pointString} ${width - padding},${height - padding} ${padding},${height - padding}"></polygon>
+      <polyline class="diagnosis-trend-line" points="${pointString}"></polyline>
+      ${points.map((point, index) => `<g><circle cx="${point.x}" cy="${point.y}" r="5"></circle><text x="${point.x}" y="${point.y - 12}">${point.value}</text><text class="month" x="${point.x}" y="${height - 8}">${index + 1}月</text></g>`).join("")}
+    </svg>
+  `;
+}
+
+function renderDiagnosisTrendModal(subject, dimension) {
+  const definition = diagnosisDimensionDefs.find((item) => item.id === dimension);
+  const title = definition?.label || {
+    instant: "单位膜面积通气量瞬时值",
+    "normal-hours": "正常运行时长及占比",
+    "low-hours": "疑似低通量压阀曝气运行时长及占比",
+    "high-hours": "疑似超通量曝气运行时长及占比",
+    missing: "信号与数据缺失",
+  }[dimension] || "诊断维度";
+  const metricName = "单位膜面积通气量";
+  const values = diagnosisTrendPoints(subject, dimension);
+  document.body.insertAdjacentHTML("beforeend", `
+    <div class="modal-backdrop diagnosis-trend-modal" id="diagnosisTrendModal">
+      <div class="modal-card wide">
+        <button class="modal-close" data-close-diagnosis-trend type="button">×</button>
+        <div class="modal-head">
+          <div>
+            <span class="diagnosis-section-label">趋势曲线</span>
+            <h2>${safeText(subject)} · ${safeText(title)}</h2>
+            <p>指标名称：${safeText(metricName)} · 2026 年 1 月—12 月虚拟趋势，点击维度实时生成。</p>
+          </div>
+        </div>
+        <div class="diagnosis-trend-metric-title">
+          <span>具体指标名称</span>
+          <strong>${safeText(metricName)}</strong>
+          <em>${safeText(title)}</em>
+        </div>
+        ${diagnosisTrendSvg(values)}
+      </div>
+    </div>
+  `);
+}
+
+function renderDiagnosisModule(item, unitId = diagnosisViewState.unit) {
+  diagnosisViewState.unit = unitId || diagnosisViewState.unit || "aeration";
+  const unit = diagnosisUnitOptions.find((option) => option.id === diagnosisViewState.unit) || diagnosisUnitOptions[0];
+  const regions = diagnosisEastRegions();
+  const selectedRegion = regions.includes(diagnosisViewState.region) ? diagnosisViewState.region : "";
+  diagnosisViewState.region = selectedRegion;
+  const projects = selectedRegion ? diagnosisProjectsForRegion(selectedRegion) : [];
+  const selectedProject = projects.includes(diagnosisViewState.project) ? diagnosisViewState.project : "";
+  diagnosisViewState.project = selectedProject;
+  const isEastDistrict = diagnosisViewState.district === "东部大区";
+  const isGroup = diagnosisViewState.district === "集团";
+  const regionOptions = [`全部区域`, ...regions];
+  const projectOptions = [`全部项目`, ...projects];
+  const bodyMarkup = unit.id !== "aeration"
+    ? `<section class="diagnosis-chart-board diagnosis-empty-state"><h3>${safeText(unit.title)}</h3><p>${safeText(unit.metric)}规则模型待接入，当前版本先完成曝气单元“单位膜面积通气量”诊断。</p></section>`
+    : isGroup
+      ? diagnosisAggregateMarkup(diagnosisGroupRows(), "集团视角 · 四个大区诊断概览", "展示四个大区单位膜面积通气量正常、低通量压阀、超通量和数据缺失项目数量及占比。")
+      : !isEastDistrict
+        ? `<section class="diagnosis-chart-board diagnosis-empty-state"><h3>${safeText(diagnosisViewState.district)}</h3><p>当前仅先生成东部大区区域公司诊断数据；其他大区区域明细待接入。</p></section>`
+        : selectedRegion
+          ? diagnosisProjectDrillMarkup(selectedRegion)
+          : diagnosisAggregateMarkup(diagnosisRegionRows(), "东部大区视角 · 各区域公司诊断概览", "点击区域公司可下钻到项目公司本日、本月和所选时间范围累计运行诊断。");
+
+  $("#moduleDetail").innerHTML = `
+    <div class="detail-toolbar diagnosis-toolbar">
+      <button class="ghost-btn" data-view-jump="cockpit">← 返回驾驶舱</button>
+      <div>
+        <p class="eyebrow">REAL-TIME DIAGNOSIS CENTER</p>
+        <h2>${safeText(item?.name || "运行实时诊断中心")}</h2>
+      </div>
+      <button class="primary-btn" type="button">生成诊断报告</button>
+    </div>
+    <section class="diagnosis-scope-bar">
+      <label><span>大区</span><select id="diagnosisDistrictSelect">${diagnosisScopeOptions(diagnosisDistrictOptions, diagnosisViewState.district)}</select></label>
+      <label><span>区域</span><select id="diagnosisRegionSelect" ${isEastDistrict ? "" : "disabled"}>${diagnosisScopeOptions(regionOptions, selectedRegion || "全部区域")}</select></label>
+      <label><span>项目</span><select id="diagnosisProjectSelect" ${selectedRegion ? "" : "disabled"}>${diagnosisScopeOptions(projectOptions, selectedProject || "全部项目")}</select></label>
+    </section>
+    <section class="diagnosis-unit-switch">
+      ${diagnosisUnitOptions.map((option) => `
+        <button class="${option.id === unit.id ? "active" : ""}" data-diagnosis-unit="${option.id}" type="button">
+          <strong>${safeText(option.title)}</strong>
+          <span>${safeText(option.metric)}</span>
+          <em>${safeText(option.status)}</em>
+        </button>
+      `).join("")}
+    </section>
+    ${bodyMarkup}
+  `;
+}
+
 const regionRankingRows = [
   { rank: 1, region: "烟威区域公司", bp: "山东2组", targetNoPay: 14, targetPay: 12, quant: { may: 18, apr: 12, dec: 16, mom: 6, ytd: 2 }, accept: { may: 16, apr: 11, dec: 14, mom: 5, ytd: 2 }, payback: { may: 10, apr: 7, dec: 10, mom: 3, ytd: 0 } },
   { rank: 2, region: "青岛区域公司", bp: "山东1组", targetNoPay: 24, targetPay: 24, quant: { may: 34, apr: 21, dec: 25, mom: 13, ytd: 9 }, accept: { may: 23, apr: 17, dec: 20, mom: 6, ytd: 3 }, payback: { may: 22, apr: 16, dec: 20, mom: 6, ytd: 2 } },
@@ -1019,7 +2018,8 @@ function assistantReply(question) {
   const q = question.trim();
   if (q.includes("风险")) return "当前大区共有 7 项风险预警，其中高风险主要集中在数字化星级整改逾期、工艺 AI 节点滞后和成本偏差三类。建议优先处理逾期未开始事项，并按区域责任人形成督办清单。";
   if (q.includes("星级") || q.includes("数字化")) return "数字化星级调度当前整体星级为 4.1★，全年目标为 4.6★。全年整改任务 186 项，已完成 124 项，进行中 42 项，逾期未开始 20 项。";
-  if (q.includes("进度") || q.includes("完成")) return "八大专题当前综合任务进度约 73%，已完成任务 124 项。本月推进较快的是专业化公司调度和安全管理调度，滞后项主要集中在星级整改和工艺 AI 节点复核。";
+  if (q.includes("进度") || q.includes("完成")) return "九大专题当前综合任务进度约 73%，已完成任务 124 项。本月推进较快的是专业化公司调度和安全管理调度，滞后项主要集中在星级整改、异常诊断和工艺 AI 节点复核。";
+  if (q.includes("诊断") || q.includes("曝气") || q.includes("碳源") || q.includes("除磷")) return "运行实时诊断中心当前覆盖曝气、提升、碳源加药和除磷 4 个单元，共 15 条规则模型。当前 7 条预警中，高风险集中在低通量曝气、膜片堵塞和碳源过量投加。";
   if (q.includes("成本") || q.includes("经营")) return "经营管理调度当前经营目标进度 92%，预算执行金额 1,245 万，回款完成率 87%。建议重点关注超预算事项和回款滞后项目。";
   return "我可以帮你查询任务进度、风险预警、星级整改、工单闭环、经营偏差和安全隐患等运营数据。你也可以问：本月哪些任务逾期？数字化星级差距在哪里？";
 }
@@ -1032,11 +2032,11 @@ function renderAssistantModal() {
         <aside class="agent-side">
           <div class="agent-avatar">AI</div>
           <h2 id="agentTitle">东部智脑智能助手</h2>
-          <p>围绕八大调度专题，提供数据查询、风险研判和调度建议。</p>
+          <p>围绕九大调度专题，提供数据查询、风险研判和调度建议。</p>
           <div class="agent-topics">
             <button data-agent-question="当前有哪些风险预警？">风险预警</button>
             <button data-agent-question="数字化星级调度当前情况如何？">星级整改</button>
-            <button data-agent-question="八大专题整体进度是多少？">任务进度</button>
+            <button data-agent-question="九大专题整体进度是多少？">任务进度</button>
             <button data-agent-question="经营管理有哪些异常？">经营异常</button>
           </div>
         </aside>
@@ -3443,6 +4443,95 @@ function projectIndicatorText(value) {
   return value === null || value === undefined || value === "" || value === "/" ? "—" : safeText(value);
 }
 
+function projectIndicatorDiagnosisRule(metricName = "") {
+  const name = String(metricName);
+  const allRules = diagnosisUnits.flatMap((unit) => unit.rules.map((rule) => ({ ...rule, unitName: unit.name, unitId: unit.id, rootCause: unit.rootCause })));
+  const direct = allRules.find((rule) => rule.metric === name || name.includes(rule.metric) || rule.metric.includes(name));
+  if (direct) return direct;
+  if (name.includes("曝气") || name.includes("风机")) return allRules.find((rule) => rule.unitId === "aeration");
+  if (name.includes("提升") || name.includes("输送") || name.includes("泵")) return allRules.find((rule) => rule.unitId === "lifting");
+  if (name.includes("碳源") || name.includes("△C") || name.includes("硝氮")) return allRules.find((rule) => rule.unitId === "carbon");
+  if (name.includes("TP") || name.includes("除磷") || name.includes("石灰")) return allRules.find((rule) => rule.unitId === "phosphorus");
+  return {
+    unitName: "综合指标",
+    model: "实时偏差诊断",
+    warning: "以当前值、基线值、年度目标和历月变化为输入，识别是否存在偏离基线、目标倒挂或趋势劣化。",
+    function: "用于快速判断指标当前异常程度，并生成现场复核、数据核验和工艺处置建议。",
+    data: "5月实际值、基线值、2026—2028 年目标值、历月数据。",
+    hardware: "按指标所属系统补齐在线仪表、设备电表、流量计和运行状态反馈。",
+    status: "中",
+    rootCause: ["数据口径需复核", "现场工况需确认", "目标与基线差异需解释"],
+  };
+}
+
+function projectIndicatorDiagnosisTone(row, rule) {
+  const actual = Number(row?.[4]);
+  const baseline = Number(row?.[5]);
+  if (!Number.isFinite(actual) || !Number.isFinite(baseline) || baseline === 0) return rule.status || "中";
+  const ratio = (actual - baseline) / Math.abs(baseline);
+  if (Math.abs(ratio) >= 0.2) return "高";
+  if (Math.abs(ratio) >= 0.08) return "中";
+  return "低";
+}
+
+function renderProjectIndicatorDiagnosisModal(rowIndex = 0) {
+  const rows = projectIndicatorRowsFor(projectIndicatorViewState.region, projectIndicatorViewState.company);
+  const row = rows[Number(rowIndex)] || rows[0];
+  if (!row) return;
+  const rule = projectIndicatorDiagnosisRule(row[2]);
+  const tone = projectIndicatorDiagnosisTone(row, rule);
+  const actual = projectIndicatorText(row[4]);
+  const baseline = projectIndicatorText(row[5]);
+  const target26 = projectIndicatorText(row[6]);
+  $("#projectIndicatorDiagnosisModal")?.remove();
+  document.body.insertAdjacentHTML("beforeend", `
+    <div class="agent-backdrop project-diagnosis-backdrop" id="projectIndicatorDiagnosisModal">
+      <section class="project-diagnosis-modal" role="dialog" aria-modal="true">
+        <header>
+          <div>
+            <span>REAL-TIME DIAGNOSIS</span>
+            <h2>${safeText(row[2])}</h2>
+            <p>${safeText(projectIndicatorViewState.company)} · ${safeText(rule.unitName)} · ${safeText(rule.model)}</p>
+          </div>
+          <button class="modal-close" data-close-project-diagnosis type="button">×</button>
+        </header>
+        <section class="project-diagnosis-score ${diagnosisStatusClass(tone)}">
+          <article><span>5月实际值</span><strong>${actual}</strong><small>${projectIndicatorText(row[9])}</small></article>
+          <article><span>基线值</span><strong>${baseline}</strong><small>当前基线</small></article>
+          <article><span>26年目标</span><strong>${target26}</strong><small>年底目标</small></article>
+          <article><span>诊断等级</span><strong>${safeText(tone)}</strong><small>${tone === "高" ? "需立即复核" : tone === "中" ? "需跟踪确认" : "持续观察"}</small></article>
+        </section>
+        <section class="project-diagnosis-body">
+          <div class="project-diagnosis-rule">
+            <h3>关联规则</h3>
+            <dl>
+              <dt>模型算法</dt><dd>${safeText(rule.algorithm || "按实际值、基线值、目标值和历月趋势进行偏差诊断。")}</dd>
+              <dt>预警规则</dt><dd>${safeText(rule.warning)}</dd>
+              <dt>功能定位</dt><dd>${safeText(rule.function)}</dd>
+            </dl>
+          </div>
+          <div class="project-diagnosis-rule">
+            <h3>实时问题判断</h3>
+            <p>${safeText(row[2])} 当前实际值为 ${actual}，基线值为 ${baseline}，系统按“偏离基线幅度 + 目标差距 + 趋势波动”生成 ${safeText(tone)} 风险诊断。</p>
+            <div class="project-diagnosis-actions">
+              ${(rule.rootCause || []).map((cause) => `<span>${safeText(cause)}</span>`).join("")}
+            </div>
+          </div>
+          <div class="project-diagnosis-rule wide">
+            <h3>数据与硬件要求</h3>
+            <p><b>涉及数据：</b>${safeText(rule.data)}</p>
+            <p><b>硬件消缺：</b>${safeText(rule.hardware)}</p>
+          </div>
+        </section>
+        <footer>
+          <button class="ghost-btn" data-close-project-diagnosis type="button">关闭</button>
+          <button class="primary-btn" type="button">生成实时诊断工单</button>
+        </footer>
+      </section>
+    </div>
+  `);
+}
+
 function projectIndicatorRowsFor(region = "", company = "") {
   const rows = window.projectIndicatorRows || [];
   return rows.filter((row) => (!region || row[0] === region) && (!company || row[1] === company));
@@ -3500,7 +4589,21 @@ function projectIndicatorViewMarkup() {
         <div class="table-wrap project-indicator-table-wrap">
           <table class="project-indicator-table">
             <thead><tr><th>指标名称</th><th>单位</th><th>满分</th><th>5月实际值</th><th>基线值</th><th>26年年底目标</th><th>27年年底目标</th><th>28年年底目标</th></tr></thead>
-            <tbody>${rows.map((row) => `<tr><td>${safeText(row[2])}</td><td>${projectIndicatorText(row[9])}</td><td>${projectIndicatorText(row[3])}</td><td class="actual">${projectIndicatorText(row[4])}</td><td>${projectIndicatorText(row[5])}</td><td>${projectIndicatorText(row[6])}</td><td>${projectIndicatorText(row[7])}</td><td>${projectIndicatorText(row[8])}</td></tr>`).join("")}</tbody>
+            <tbody>${rows.map((row, index) => `<tr>
+              <td>
+                <div class="project-indicator-name-cell">
+                  <span>${safeText(row[2])}</span>
+                  <button class="realtime-diagnosis-btn" data-project-indicator-diagnosis="${index}" type="button">实时问题诊断</button>
+                </div>
+              </td>
+              <td>${projectIndicatorText(row[9])}</td>
+              <td>${projectIndicatorText(row[3])}</td>
+              <td class="actual">${projectIndicatorText(row[4])}</td>
+              <td>${projectIndicatorText(row[5])}</td>
+              <td>${projectIndicatorText(row[6])}</td>
+              <td>${projectIndicatorText(row[7])}</td>
+              <td>${projectIndicatorText(row[8])}</td>
+            </tr>`).join("")}</tbody>
           </table>
         </div>
       </section>
@@ -8760,6 +9863,13 @@ function openModule(moduleId) {
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
+  if (moduleId === "diagnosis") {
+    renderDiagnosisModule(item);
+    $$(".nav-item").forEach((nav) => nav.classList.toggle("active", nav.dataset.module === moduleId));
+    $$(".view").forEach((view) => view.classList.toggle("active", view.id === "moduleDetail"));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
   if (moduleId === "data-push") {
     renderDataPushModule(item);
     $$(".nav-item").forEach((nav) => nav.classList.toggle("active", nav.dataset.module === moduleId));
@@ -8900,6 +10010,8 @@ function bindEvents() {
     const areaBaselineMetric = event.target.closest("[data-area-baseline-metric]");
     const regionBaselineMetric = event.target.closest("[data-region-baseline-metric]");
     const projectBaselineMetric = event.target.closest("[data-project-baseline-metric]");
+    const projectIndicatorDiagnosis = event.target.closest("[data-project-indicator-diagnosis]");
+    const closeProjectDiagnosis = event.target.closest("[data-close-project-diagnosis]");
     const bulletinSort = event.target.closest("[data-bulletin-sort]");
     const regionMetric = event.target.closest("[data-region-metric]");
     const projectMetric = event.target.closest("[data-project-metric]");
@@ -8947,6 +10059,16 @@ function bindEvents() {
     const specialtyCoordinateDetail = event.target.closest("[data-specialty-coordinate-detail]");
     const closeSpecialtyCoordinateModal = event.target.closest("[data-close-specialty-coordinate-modal]");
     const closeSpecialtyLedgerModal = event.target.closest("[data-close-specialty-ledger-modal]");
+    const diagnosisUnit = event.target.closest("[data-diagnosis-unit]");
+    const diagnosisRule = event.target.closest("[data-diagnosis-rule]");
+    const diagnosisRegion = event.target.closest("[data-diagnosis-region]");
+    const diagnosisTrend = event.target.closest("[data-diagnosis-trend]");
+    const diagnosisBackRegion = event.target.closest("[data-diagnosis-back-region]");
+    const closeDiagnosisTrend = event.target.closest("[data-close-diagnosis-trend]");
+    const openDiagnosisDate = event.target.closest("[data-open-diagnosis-date]");
+    const diagnosisDateInput = event.target.closest("[data-diagnosis-date-input]");
+    const diagnosisAggregateSort = event.target.closest("[data-diagnosis-aggregate-sort]");
+    const diagnosisPeriod = event.target.closest("[data-diagnosis-period]");
     const specialtyTaskDetail = event.target.closest("[data-specialty-task-detail]");
     const specialtyProjectBack = event.target.closest("[data-specialty-project-back]");
     const specialtyProjectMonth = event.target.closest("[data-specialty-project-month][data-specialty-task-id]");
@@ -9103,6 +10225,14 @@ function bindEvents() {
     }
     if (closeTaskTrend || event.target.id === "taskTrendModal") {
       $("#taskTrendModal")?.remove();
+      return;
+    }
+    if (projectIndicatorDiagnosis) {
+      renderProjectIndicatorDiagnosisModal(projectIndicatorDiagnosis.dataset.projectIndicatorDiagnosis);
+      return;
+    }
+    if (closeProjectDiagnosis || event.target.id === "projectIndicatorDiagnosisModal") {
+      $("#projectIndicatorDiagnosisModal")?.remove();
       return;
     }
     if (starTaskBoardEntry) {
@@ -9368,6 +10498,64 @@ function bindEvents() {
       $("#specialtyLedgerDetailModal")?.remove();
       return;
     }
+    if (openDiagnosisDate) {
+      const input = document.getElementById(openDiagnosisDate.dataset.openDiagnosisDate);
+      if (input?.showPicker) {
+        input.showPicker();
+      } else {
+        input?.focus();
+        input?.click();
+      }
+      return;
+    }
+    if (diagnosisDateInput) {
+      if (diagnosisDateInput.showPicker) diagnosisDateInput.showPicker();
+      return;
+    }
+    if (diagnosisPeriod) {
+      diagnosisViewState.aggregatePeriod = ["day", "month", "custom"].includes(diagnosisPeriod.dataset.diagnosisPeriod)
+        ? diagnosisPeriod.dataset.diagnosisPeriod
+        : "day";
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (diagnosisAggregateSort) {
+      diagnosisViewState.aggregateSort = diagnosisAggregateSort.dataset.diagnosisAggregateSort === "quantity" ? "quantity" : "region";
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (closeDiagnosisTrend || event.target.id === "diagnosisTrendModal") {
+      $("#diagnosisTrendModal")?.remove();
+      return;
+    }
+    if (diagnosisTrend) {
+      renderDiagnosisTrendModal(
+        diagnosisTrend.dataset.diagnosisTrendSubject || "诊断对象",
+        diagnosisTrend.dataset.diagnosisTrend || "normal",
+      );
+      return;
+    }
+    if (diagnosisBackRegion) {
+      diagnosisViewState.region = "";
+      diagnosisViewState.project = "";
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (diagnosisRegion) {
+      diagnosisViewState.district = "东部大区";
+      diagnosisViewState.region = diagnosisRegion.dataset.diagnosisRegion || "";
+      diagnosisViewState.project = "";
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (diagnosisRule) {
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"), diagnosisRule.dataset.diagnosisUnit, diagnosisRule.dataset.diagnosisRule);
+      return;
+    }
+    if (diagnosisUnit) {
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"), diagnosisUnit.dataset.diagnosisUnit, 0);
+      return;
+    }
     if (specialtyTaskDetail) {
       renderSpecialtyProjectGantt(specialtyTaskDetail.dataset.specialtyTaskDetail);
       return;
@@ -9426,6 +10614,68 @@ function bindEvents() {
   window.addEventListener("scroll", hideFloatingTaskTooltip, true);
 
   document.body.addEventListener("change", (event) => {
+    if (event.target.id === "diagnosisDistrictSelect") {
+      diagnosisViewState.district = event.target.value || "集团";
+      diagnosisViewState.region = "";
+      diagnosisViewState.project = "";
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisRegionSelect") {
+      diagnosisViewState.region = event.target.value === "全部区域" ? "" : event.target.value;
+      diagnosisViewState.project = "";
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisProjectSelect") {
+      diagnosisViewState.project = event.target.value === "全部项目" ? "" : event.target.value;
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisDayDate") {
+      diagnosisViewState.dayDate = event.target.value || diagnosisViewState.dayDate;
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisMonthDate") {
+      diagnosisViewState.monthDate = event.target.value || diagnosisViewState.monthDate;
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisStartDate") {
+      diagnosisViewState.startDate = event.target.value || diagnosisViewState.startDate;
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisEndDate") {
+      diagnosisViewState.endDate = event.target.value || diagnosisViewState.endDate;
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisAggregateStartDate") {
+      diagnosisViewState.aggregatePeriod = "custom";
+      diagnosisViewState.aggregateStartDate = event.target.value || diagnosisViewState.aggregateStartDate;
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisAggregateEndDate") {
+      diagnosisViewState.aggregatePeriod = "custom";
+      diagnosisViewState.aggregateEndDate = event.target.value || diagnosisViewState.aggregateEndDate;
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisAggregateDayDate") {
+      diagnosisViewState.aggregatePeriod = "day";
+      diagnosisViewState.aggregateDayDate = event.target.value || diagnosisViewState.aggregateDayDate;
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
+    if (event.target.id === "diagnosisAggregateMonthDate") {
+      diagnosisViewState.aggregatePeriod = "month";
+      diagnosisViewState.aggregateMonthDate = event.target.value || diagnosisViewState.aggregateMonthDate;
+      renderDiagnosisModule(modules.find((module) => module.id === "diagnosis"));
+      return;
+    }
     if (event.target.id === "starTargetDimensionSelect") {
       activeStarTargetDimension = event.target.value;
       refreshStarTargetRegionMatrix();
